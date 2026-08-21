@@ -164,10 +164,12 @@ Open a **new** terminal in the project root (`earth-card-pro/`):
 ```bash
 npm install
 ```
-Start the Vite development server (runs on `http://localhost:5173`):
+Start the Vite development server (typically runs on `http://localhost:5173` or `http://localhost:8080`):
 ```bash
 npm run dev
 ```
+
+> **Note on API Routing**: The frontend is pre-configured with a Vite proxy (`vite.config.ts`). All requests made to `/api/*` are automatically forwarded to the local Flask backend at `http://127.0.0.1:5000`, solving CORS issues and simplifying local development.
 
 ---
 
