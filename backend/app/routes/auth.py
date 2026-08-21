@@ -12,7 +12,7 @@ def register():
     # Required validation
     required_fields = ['email', 'password', 'full_name', 'role']
     for field in required_fields:
-        if field not in data or not data[field]:
+        if field not in data or not str(data.get(field, '')).strip():
             return jsonify({'message': f'Field "{field}" is required.'}), 400
             
     email = data['email']

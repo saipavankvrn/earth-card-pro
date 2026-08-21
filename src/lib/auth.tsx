@@ -2,6 +2,25 @@ import { createContext, useContext, useState, useEffect, type ReactNode } from "
 import { useNavigate } from "@tanstack/react-router";
 import { authApi, type ApiUser } from "./api";
 
+const isBrowser = typeof window !== 'undefined';
+
+const getStoredToken = () => {
+  if (!isBrowser) return null;
+  return localStorage.getItem('access_token');
+};
+
+const setStoredToken = (token: string) => {
+  if (isBrowser) {
+    localStorage.setItem('access_token', token);
+  }
+};
+
+const removeStoredToken = () => {
+  if (isBrowser) {
+    localStorage.removeItem('access_token');
+  }
+};
+
 interface AuthState {
   user: ApiUser | null;
   token: string | null;
@@ -19,42 +38,45 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AuthState>({
     user: null,
-    token: localStorage.getItem("access_token"),
+    token: null, // Read from storage only in effect
     isLoading: true,
   });
 
-  // On mount, verify stored token via /api/auth/me
   useEffect(() => {
-    const token = localStorage.getItem("access_token");
+    const token = getStoredToken();
     if (!token) {
       setState({ user: null, token: null, isLoading: false });
       return;
     }
+    
+    // Optimistically set token
+    setState(s => ({ ...s, token }));
+
     authApi
       .me()
       .then(({ user }) => {
         setState({ user, token, isLoading: false });
       })
       .catch(() => {
-        localStorage.removeItem("access_token");
+        removeStoredToken();
         setState({ user: null, token: null, isLoading: false });
       });
   }, []);
 
   const login = async (email: string, password: string): Promise<ApiUser> => {
     const { access_token, user } = await authApi.login(email, password);
-    localStorage.setItem("access_token", access_token);
+    setStoredToken(access_token);
     setState({ user, token: access_token, isLoading: false });
     return user;
   };
 
   const logout = () => {
-    localStorage.removeItem("access_token");
+    removeStoredToken();
     setState({ user: null, token: null, isLoading: false });
   };
 
   const setAuth = (user: ApiUser, token: string) => {
-    localStorage.setItem("access_token", token);
+    setStoredToken(token);
     setState({ user, token, isLoading: false });
   };
 
@@ -71,7 +93,6 @@ export function useAuth(): AuthContextValue {
   return ctx;
 }
 
-/** Hook that redirects to /login if not authenticated (after loading). */
 export function useRequireAuth() {
   const auth = useAuth();
   const navigate = useNavigate();

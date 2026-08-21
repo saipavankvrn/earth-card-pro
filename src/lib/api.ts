@@ -1,6 +1,9 @@
-const BASE_URL = "http://127.0.0.1:5000/api";
+const BASE_URL = "/api";
+
+const isBrowser = typeof window !== 'undefined';
 
 function getToken(): string | null {
+  if (!isBrowser) return null;
   return localStorage.getItem("access_token");
 }
 
@@ -15,13 +18,23 @@ async function request<T>(
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-
-  if (!res.ok) {
-    const error = await res.json().catch(() => ({ message: "Request failed" }));
-    throw new Error(error.message || `HTTP ${res.status}`);
+  try {
+    // When using SSR (which fetch handles via isomorphic/nitro), absolute URL may be required
+    // if making requests directly, but since we are proxying, relative URL `/api` is best.
+    const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
+    
+    if (!res.ok) {
+      const error = await res.json().catch(() => ({ message: "Request failed" }));
+      throw new Error(error.message || `HTTP ${res.status}`);
+    }
+    return res.json() as Promise<T>;
+  } catch (error) {
+    console.error("API Request Failed:", error);
+    if (error instanceof TypeError && error.message.includes("fetch")) {
+      throw new Error("Cannot connect to backend server. Please ensure Flask is running.");
+    }
+    throw error;
   }
-  return res.json() as Promise<T>;
 }
 
 // ── Auth ───────────────────────────────────────────────────────────
@@ -31,10 +44,10 @@ export const authApi = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  register: (data: Record<string, unknown>) =>
+  register: (full_name: string, email: string, password: string, role: string, phone: string) =>
     request<{ access_token: string; user: ApiUser }>("/auth/register", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({ full_name, email, password, role, phone }),
     }),
   me: () => request<{ user: ApiUser }>("/auth/me"),
 };
