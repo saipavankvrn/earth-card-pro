@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import {
   Bell,
   Beaker,
@@ -9,7 +9,6 @@ import {
   FileText,
   FlaskConical,
   Gauge,
-  History,
   LayoutDashboard,
   LineChart,
   LogOut,
@@ -35,7 +34,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { notifications, farmer } from "@/lib/mock-data";
+import { useAuth } from "@/lib/auth";
 
 type NavItem = { to: string; label: string; icon: LucideIcon };
 
@@ -45,7 +44,6 @@ const farmerNav: NavItem[] = [
   { to: "/farmer/tests", label: "Soil Tests", icon: FlaskConical },
   { to: "/farmer/reports", label: "Soil Health Card", icon: FileText },
   { to: "/farmer/analytics", label: "Soil Analytics", icon: LineChart },
-  { to: "/farmer/recommendations", label: "Recommendations", icon: Sprout },
   { to: "/farmer/ai-assistant", label: "AI Assistant", icon: Bot },
   { to: "/farmer/profile", label: "Profile", icon: User },
 ];
@@ -65,30 +63,21 @@ const adminNav: NavItem[] = [
 ];
 
 const roleConfig = {
-  farmer: {
-    nav: farmerNav,
-    label: "Farmer workspace",
-    user: farmer.name,
-    initials: "RK",
-    icon: Gauge,
-  },
-  lab: {
-    nav: labNav,
-    label: "Laboratory workspace",
-    user: "Dr. Meena Sharma",
-    initials: "MS",
-    icon: FlaskConical,
-  },
-  admin: {
-    nav: adminNav,
-    label: "Administration",
-    user: "System Administrator",
-    initials: "SA",
-    icon: ShieldCheck,
-  },
+  farmer: { nav: farmerNav, label: "Farmer workspace", icon: Gauge },
+  lab: { nav: labNav, label: "Laboratory workspace", icon: FlaskConical },
+  admin: { nav: adminNav, label: "Administration", icon: ShieldCheck },
 } as const;
 
 export type ShellRole = keyof typeof roleConfig;
+
+function getInitials(name: string): string {
+  return name
+    .split(" ")
+    .slice(0, 2)
+    .map((n) => n[0])
+    .join("")
+    .toUpperCase();
+}
 
 function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => void }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
@@ -115,7 +104,15 @@ function NavLinks({ items, onNavigate }: { items: NavItem[]; onNavigate?: () => 
   );
 }
 
-function SidebarBody({ role, onNavigate }: { role: ShellRole; onNavigate?: () => void }) {
+function SidebarBody({
+  role,
+  onNavigate,
+  onLogout,
+}: {
+  role: ShellRole;
+  onNavigate?: () => void;
+  onLogout: () => void;
+}) {
   const cfg = roleConfig[role];
   return (
     <div className="flex h-full flex-col bg-sidebar">
@@ -136,13 +133,13 @@ function SidebarBody({ role, onNavigate }: { role: ShellRole; onNavigate?: () =>
         <NavLinks items={cfg.nav} onNavigate={onNavigate} />
       </div>
       <div className="border-t border-sidebar-border p-3">
-        <Link
-          to="/"
-          className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+        <button
+          onClick={onLogout}
+          className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium text-sidebar-foreground/75 transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
         >
           <LogOut className="size-4.5" />
           Sign out
-        </Link>
+        </button>
       </div>
     </div>
   );
@@ -151,11 +148,21 @@ function SidebarBody({ role, onNavigate }: { role: ShellRole; onNavigate?: () =>
 export function AppShell({ role, children }: { role: ShellRole; children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const cfg = roleConfig[role];
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+
+  const displayName = user?.full_name ?? role;
+  const initials = user ? getInitials(user.full_name) : "??";
+
+  const handleLogout = () => {
+    logout();
+    navigate({ to: "/login" });
+  };
 
   return (
     <div className="min-h-screen bg-background">
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-sidebar-border lg:block">
-        <SidebarBody role={role} />
+        <SidebarBody role={role} onLogout={handleLogout} />
       </aside>
 
       <div className="lg:pl-64">
@@ -173,7 +180,7 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
             </SheetTrigger>
             <SheetContent side="left" className="w-72 border-sidebar-border p-0">
               <SheetTitle className="sr-only">Navigation</SheetTitle>
-              <SidebarBody role={role} onNavigate={() => setOpen(false)} />
+              <SidebarBody role={role} onNavigate={() => setOpen(false)} onLogout={handleLogout} />
             </SheetContent>
           </Sheet>
 
@@ -184,34 +191,13 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
           <div className="ml-auto flex items-center gap-1.5">
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
-                  <Bell className="size-5" />
-                  <span className="absolute right-2 top-2 size-2 rounded-full bg-primary" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-80">
-                <DropdownMenuLabel>Notifications</DropdownMenuLabel>
-                <DropdownMenuSeparator />
-                {notifications.map((n) => (
-                  <DropdownMenuItem key={n.id} className="flex flex-col items-start gap-0.5 py-2.5">
-                    <span className="text-sm font-medium">{n.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {n.detail} · {n.time}
-                    </span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuContent>
-            </DropdownMenu>
-
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
                 <Button variant="ghost" className="h-10 gap-2 px-2">
                   <Avatar className="size-8">
                     <AvatarFallback className="bg-accent text-xs font-semibold text-accent-foreground">
-                      {cfg.initials}
+                      {initials}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="hidden text-sm font-medium sm:inline">{cfg.user}</span>
+                  <span className="hidden text-sm font-medium sm:inline">{displayName}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
@@ -222,7 +208,7 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
                 <DropdownMenuSeparator />
                 {role === "farmer" ? (
                   <DropdownMenuItem asChild>
-                    <Link to="/app/profile">
+                    <Link to="/farmer/profile">
                       <User className="size-4" /> Profile
                     </Link>
                   </DropdownMenuItem>
@@ -231,10 +217,8 @@ export function AppShell({ role, children }: { role: ShellRole; children: React.
                   <Settings className="size-4" /> Settings
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                <DropdownMenuItem asChild>
-                  <Link to="/">
-                    <LogOut className="size-4" /> Sign out
-                  </Link>
+                <DropdownMenuItem onClick={handleLogout} className="text-destructive focus:text-destructive">
+                  <LogOut className="size-4" /> Sign out
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

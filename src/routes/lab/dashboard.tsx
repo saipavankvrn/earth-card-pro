@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Beaker, Clock, ClipboardList, CheckCircle, ArrowRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Beaker, Clock, ClipboardList, CheckCircle, ArrowRight, Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/soil/PageHeader";
 import { MetricCard } from "@/components/soil/MetricCard";
 import { StatusBadge } from "@/components/soil/StatusBadge";
@@ -13,17 +14,50 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { labStats, labSamples } from "@/lib/mock-data";
+import { labApi, type LabDashboard, type ApiSample } from "@/lib/api";
+import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/lab/dashboard")({
   component: LabDashboard,
 });
 
+function displayStatus(status: string): string {
+  if (status === "completed") return "Completed";
+  if (status === "testing" || status === "received") return "Processing";
+  return "Pending";
+}
+
 function LabDashboard() {
+  const { user } = useAuth();
+  const [stats, setStats] = useState<LabDashboard | null>(null);
+  const [samples, setSamples] = useState<ApiSample[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    Promise.all([labApi.dashboard(), labApi.samples()])
+      .then(([dashData, samplesData]) => {
+        setStats(dashData);
+        setSamples(samplesData);
+      })
+      .catch((e) => toast.error(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const total = (stats?.pending ?? 0) + (stats?.testing ?? 0) + (stats?.completed ?? 0);
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Laboratory Dashboard"
+        title={`Welcome, ${user?.full_name ?? "Laboratory"}`}
         description="Monitor soil samples processing status and enter chemical test results."
         actions={
           <div className="flex gap-2">
@@ -45,25 +79,25 @@ function LabDashboard() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MetricCard
           label="Total Assigned Samples"
-          value={labStats.total}
+          value={total}
           hint="Cumulative received queue"
           icon={Beaker}
         />
         <MetricCard
           label="Pending Registration"
-          value={labStats.pending}
+          value={stats?.pending ?? 0}
           hint="Awaiting physical storage check"
           icon={Clock}
         />
         <MetricCard
           label="In Processing"
-          value={labStats.processing}
+          value={stats?.testing ?? 0}
           hint="Chemical testing ongoing"
           icon={ClipboardList}
         />
         <MetricCard
           label="Completed Reports"
-          value={labStats.completed}
+          value={stats?.completed ?? 0}
           hint="Validated Soil Health Cards"
           icon={CheckCircle}
         />
@@ -78,7 +112,7 @@ function LabDashboard() {
           </div>
           <Button variant="ghost" size="sm" asChild className="gap-1.5 text-primary">
             <Link to="/lab/samples">
-              Full Queue Queue
+              Full Queue
               <ArrowRight className="size-4" />
             </Link>
           </Button>
@@ -97,19 +131,19 @@ function LabDashboard() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {labSamples.slice(0, 4).map((sample) => (
+                {samples.slice(0, 4).map((sample) => (
                   <TableRow key={sample.id}>
-                    <TableCell className="font-semibold text-primary">{sample.sampleId}</TableCell>
-                    <TableCell>{sample.farmer}</TableCell>
-                    <TableCell>{sample.field}</TableCell>
-                    <TableCell>{sample.collectionDate}</TableCell>
+                    <TableCell className="font-semibold text-primary">{sample.sample_code}</TableCell>
+                    <TableCell>{sample.farmer_name}</TableCell>
+                    <TableCell>{sample.field_name}</TableCell>
+                    <TableCell>{sample.collection_date}</TableCell>
                     <TableCell>
-                      <StatusBadge>{sample.status}</StatusBadge>
+                      <StatusBadge>{displayStatus(sample.status)}</StatusBadge>
                     </TableCell>
                     <TableCell className="text-right">
-                      {sample.status !== "Completed" ? (
+                      {sample.status !== "completed" ? (
                         <Button variant="ghost" size="sm" asChild className="h-8 text-primary">
-                          <Link to="/lab/results" search={{ sampleId: sample.sampleId }}>
+                          <Link to="/lab/results" search={{ sampleId: String(sample.id) }}>
                             Record
                           </Link>
                         </Button>

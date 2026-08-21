@@ -1,6 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { Users, Search, Ban, CheckCircle, ShieldAlert } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Users, Search, Ban, CheckCircle, ShieldAlert, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,46 +17,58 @@ import { PageHeader } from "@/components/soil/PageHeader";
 import { StatusBadge } from "@/components/soil/StatusBadge";
 import { EmptyState } from "@/components/soil/States";
 import { toast } from "sonner";
-import { users as initialUsers } from "@/lib/mock-data";
+import { adminApi, type AdminUser } from "@/lib/api";
 
 export const Route = createFileRoute("/admin/users")({
   component: AdminUsers,
 });
 
-interface UserItem {
-  id: string;
-  name: string;
-  email: string;
-  role: string;
-  status: string;
-  created: string;
-}
-
 function AdminUsers() {
-  const [users, setUsers] = useState<UserItem[]>(initialUsers);
+  const [users, setUsers] = useState<AdminUser[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterRole, setFilterRole] = useState("all");
 
+  useEffect(() => {
+    adminApi
+      .users()
+      .then(setUsers)
+      .catch((e) => toast.error(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
   const filteredUsers = users.filter((u) => {
     const matchesSearch =
-      u.name.toLowerCase().includes(search.toLowerCase()) ||
+      u.full_name.toLowerCase().includes(search.toLowerCase()) ||
       u.email.toLowerCase().includes(search.toLowerCase());
-    const matchesRole =
-      filterRole === "all" || u.role.toLowerCase().includes(filterRole.toLowerCase());
+    const matchesRole = filterRole === "all" || u.role.toLowerCase() === filterRole;
     return matchesSearch && matchesRole;
   });
 
-  const toggleStatus = (id: string) => {
-    const updated = users.map((u) => {
-      if (u.id === id) {
-        const nextStatus = u.status === "Active" ? "Disabled" : "Active";
-        toast.info(`Account status for ${u.name} updated to ${nextStatus}`);
-        return { ...u, status: nextStatus };
-      }
-      return u;
-    });
-    setUsers(updated);
+  const toggleStatus = async (u: AdminUser) => {
+    const nextActive = !u.is_active;
+    try {
+      const updated = await adminApi.toggleUserStatus(u.id, nextActive);
+      setUsers((prev) =>
+        prev.map((user) =>
+          user.id === u.id
+            ? { ...user, is_active: nextActive, status: nextActive ? "Active" : "Disabled" }
+            : user,
+        ),
+      );
+      toast.info(`Account for ${u.full_name} ${nextActive ? "enabled" : "disabled"}.`);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to update user status.");
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -89,8 +101,8 @@ function AdminUsers() {
           >
             <option value="all">All Roles</option>
             <option value="farmer">Farmer</option>
-            <option value="technician">Lab Technician</option>
-            <option value="administrator">Administrator</option>
+            <option value="lab">Lab Technician</option>
+            <option value="admin">Administrator</option>
           </select>
         </div>
       </div>
@@ -120,26 +132,26 @@ function AdminUsers() {
                 <TableBody>
                   {filteredUsers.map((u) => (
                     <TableRow key={u.id}>
-                      <TableCell className="font-semibold">{u.name}</TableCell>
+                      <TableCell className="font-semibold">{u.full_name}</TableCell>
                       <TableCell className="text-muted-foreground">{u.email}</TableCell>
-                      <TableCell className="font-medium text-primary">{u.role}</TableCell>
-                      <TableCell>{u.created}</TableCell>
+                      <TableCell className="font-medium text-primary capitalize">{u.role}</TableCell>
+                      <TableCell>{u.created?.split("T")[0] ?? "—"}</TableCell>
                       <TableCell>
-                        <StatusBadge>{u.status}</StatusBadge>
+                        <StatusBadge>{u.is_active ? "Active" : "Disabled"}</StatusBadge>
                       </TableCell>
                       <TableCell className="text-right">
-                        {u.role !== "Administrator" ? (
+                        {u.role !== "admin" ? (
                           <Button
                             variant="ghost"
                             size="sm"
-                            onClick={() => toggleStatus(u.id)}
+                            onClick={() => toggleStatus(u)}
                             className={
-                              u.status === "Active"
+                              u.is_active
                                 ? "text-destructive hover:bg-destructive/10"
                                 : "text-success hover:bg-success/10"
                             }
                           >
-                            {u.status === "Active" ? (
+                            {u.is_active ? (
                               <>
                                 <Ban className="size-3.5 mr-1" /> Disable
                               </>
@@ -150,9 +162,7 @@ function AdminUsers() {
                             )}
                           </Button>
                         ) : (
-                          <span className="text-xs text-muted-foreground italic px-2">
-                            Protected
-                          </span>
+                          <span className="text-xs text-muted-foreground italic px-2">Protected</span>
                         )}
                       </TableCell>
                     </TableRow>

@@ -1,33 +1,49 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import {
   Users,
   Building2,
   FlaskConical,
   FileCheck,
-  ShieldCheck,
   LineChart,
-  Plus,
+  Loader2,
 } from "lucide-react";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { PageHeader } from "@/components/soil/PageHeader";
 import { MetricCard } from "@/components/soil/MetricCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { adminStats, testsOverTime, adminReports, statusDistribution } from "@/lib/mock-data";
+import { adminApi, type AdminAnalytics } from "@/lib/api";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin/dashboard")({
   component: AdminDashboard,
 });
 
 function AdminDashboard() {
+  const [data, setData] = useState<AdminAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    adminApi
+      .analytics()
+      .then(setData)
+      .catch((e) => toast.error(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const healthBands = data?.healthDistribution ?? [];
+  const testsOverTime = data?.testsOverTime ?? [];
+  const totalTests = data?.soilTests ?? 0;
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -42,7 +58,7 @@ function AdminDashboard() {
             </Button>
             <Button asChild>
               <Link to="/admin/laboratories">
-                <Building2 className="size-4" /> Add Laboratory
+                <Building2 className="size-4" /> Laboratories
               </Link>
             </Button>
           </div>
@@ -51,86 +67,30 @@ function AdminDashboard() {
 
       {/* Admin metrics Grid */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        <MetricCard
-          label="Registered Farmers"
-          value={adminStats.farmers}
-          hint="Total farmer accounts"
-          icon={Users}
-        />
-        <MetricCard
-          label="Active Laboratories"
-          value={adminStats.laboratories}
-          hint="Testing centers list"
-          icon={Building2}
-        />
-        <MetricCard
-          label="Soil Tests Total"
-          value={adminStats.soilTests}
-          hint="Total registered samples"
-          icon={FlaskConical}
-        />
-        <MetricCard
-          label="Completed Cards"
-          value={adminStats.completedReports}
-          hint="Reports dispatched"
-          icon={FileCheck}
-        />
-        <MetricCard
-          label="Average Soil Score"
-          value={`${adminStats.averageScore}/100`}
-          hint="Regional aggregate index"
-          icon={LineChart}
-        />
+        <MetricCard label="Registered Farmers" value={data?.farmers ?? 0} hint="Total farmer accounts" icon={Users} />
+        <MetricCard label="Active Laboratories" value={data?.laboratories ?? 0} hint="Testing centers list" icon={Building2} />
+        <MetricCard label="Soil Tests Total" value={data?.soilTests ?? 0} hint="Total registered samples" icon={FlaskConical} />
+        <MetricCard label="Completed Cards" value={data?.completedReports ?? 0} hint="Reports dispatched" icon={FileCheck} />
+        <MetricCard label="Average Soil Score" value={data?.averageScore ? `${data.averageScore}/100` : "N/A"} hint="Regional aggregate index" icon={LineChart} />
       </div>
 
       <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Column: Recent testing volumes */}
+        {/* Monthly Testing Activity */}
         <div className="lg:col-span-7">
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Monthly Testing Activity</CardTitle>
-              <CardDescription>
-                Published Soil Health Cards trend over the last 6 months
-              </CardDescription>
+              <CardDescription>Published Soil Health Cards trend over time</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="h-[250px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={testsOverTime}
-                    margin={{ top: 10, right: 10, left: -20, bottom: 0 }}
-                  >
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      vertical={false}
-                      stroke="oklch(0.9 0.012 130 / 40%)"
-                    />
-                    <XAxis
-                      dataKey="month"
-                      stroke="oklch(0.53 0.02 140)"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      stroke="oklch(0.53 0.02 140)"
-                      fontSize={12}
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "var(--card)",
-                        borderColor: "var(--border)",
-                        borderRadius: "var(--radius)",
-                      }}
-                    />
-                    <Bar
-                      dataKey="tests"
-                      name="Reports Published"
-                      fill="var(--primary)"
-                      radius={[4, 4, 0, 0]}
-                    />
+                  <BarChart data={testsOverTime} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="oklch(0.9 0.012 130 / 40%)" />
+                    <XAxis dataKey="month" stroke="oklch(0.53 0.02 140)" fontSize={12} tickLine={false} axisLine={false} />
+                    <YAxis stroke="oklch(0.53 0.02 140)" fontSize={12} tickLine={false} axisLine={false} />
+                    <Tooltip contentStyle={{ backgroundColor: "var(--card)", borderColor: "var(--border)", borderRadius: "var(--radius)" }} />
+                    <Bar dataKey="tests" name="Reports Published" fill="var(--primary)" radius={[4, 4, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -138,34 +98,40 @@ function AdminDashboard() {
           </Card>
         </div>
 
-        {/* Right Column: Global report registers */}
+        {/* Health Band Distribution */}
         <div className="lg:col-span-5 flex flex-col">
           <Card className="flex-1 flex flex-col">
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg">Intake State Distribution</CardTitle>
-              <CardDescription>Analysis distribution of sample workflows</CardDescription>
+              <CardTitle className="text-lg">Soil Health Band Distribution</CardTitle>
+              <CardDescription>Distribution of completed reports by quality band</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4 flex-1">
-              {statusDistribution.map((st) => (
-                <div key={st.name} className="space-y-1.5">
-                  <div className="flex justify-between text-sm">
-                    <span className="font-semibold">{st.name}</span>
-                    <span className="text-muted-foreground">{st.value} reports</span>
+              {healthBands.length === 0 ? (
+                <p className="text-sm text-muted-foreground text-center py-4">No report data yet.</p>
+              ) : (
+                healthBands.map((band) => (
+                  <div key={band.band} className="space-y-1.5">
+                    <div className="flex justify-between text-sm">
+                      <span className="font-semibold">{band.band}</span>
+                      <span className="text-muted-foreground">{band.count} reports</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-accent">
+                      <div
+                        className={`h-2 rounded-full ${
+                          band.band === "Excellent"
+                            ? "bg-success"
+                            : band.band === "Good"
+                              ? "bg-primary"
+                              : band.band === "Fair"
+                                ? "bg-warning"
+                                : "bg-destructive"
+                        }`}
+                        style={{ width: totalTests > 0 ? `${(band.count / totalTests) * 100}%` : "0%" }}
+                      />
+                    </div>
                   </div>
-                  <div className="h-2 w-full rounded-full bg-accent">
-                    <div
-                      className={`h-2 rounded-full ${
-                        st.name === "Completed"
-                          ? "bg-success"
-                          : st.name === "Processing"
-                            ? "bg-warning"
-                            : "bg-info"
-                      }`}
-                      style={{ width: `${(st.value / adminStats.soilTests) * 100}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </CardContent>
           </Card>
         </div>

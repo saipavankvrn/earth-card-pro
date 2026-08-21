@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import {
   BarChart,
   Bar,
@@ -6,28 +7,51 @@ import {
   YAxis,
   CartesianGrid,
   Tooltip,
-  Legend,
   ResponsiveContainer,
   PieChart,
   Pie,
   Cell,
 } from "recharts";
+import { Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/soil/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { testsOverTime, farmersByRegion, healthDistribution } from "@/lib/mock-data";
+import { adminApi, type AdminAnalytics } from "@/lib/api";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin/analytics")({
-  component: AdminAnalytics,
+  component: AdminAnalyticsPage,
 });
 
 const PIE_COLORS = ["var(--destructive)", "var(--warning)", "var(--primary)", "var(--success)"];
 
-function AdminAnalytics() {
+function AdminAnalyticsPage() {
+  const [data, setData] = useState<AdminAnalytics | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    adminApi
+      .analytics()
+      .then(setData)
+      .catch((e) => toast.error(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  const testsOverTime = data?.testsOverTime ?? [];
+  const healthDistribution = data?.healthDistribution ?? [];
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Regional Soil Analytics"
-        description="Verify geographical farmer density, testing center output volumes, and overall soil wellness curves."
+        description="Verify testing center output volumes and overall soil wellness curves."
       />
 
       <div className="grid gap-6 lg:grid-cols-12">
@@ -135,60 +159,6 @@ function AdminAnalytics() {
         </Card>
       </div>
 
-      {/* Chart 2: Farmers By Region */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Farmer Density by Region</CardTitle>
-          <CardDescription>
-            Active farmer accounts registered per administrative district
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                layout="vertical"
-                data={farmersByRegion}
-                margin={{ top: 15, right: 10, left: 10, bottom: 0 }}
-              >
-                <CartesianGrid
-                  strokeDasharray="3 3"
-                  horizontal={false}
-                  stroke="oklch(0.9 0.012 130 / 40%)"
-                />
-                <XAxis
-                  type="number"
-                  stroke="oklch(0.53 0.02 140)"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <YAxis
-                  dataKey="region"
-                  type="category"
-                  stroke="oklch(0.53 0.02 140)"
-                  fontSize={12}
-                  tickLine={false}
-                  axisLine={false}
-                />
-                <Tooltip
-                  contentStyle={{
-                    backgroundColor: "var(--card)",
-                    borderColor: "var(--border)",
-                    borderRadius: "var(--radius)",
-                  }}
-                />
-                <Bar
-                  dataKey="farmers"
-                  name="Farmer Users"
-                  fill="var(--chart-2)"
-                  radius={[0, 4, 4, 0]}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </CardContent>
-      </Card>
     </div>
   );
 }

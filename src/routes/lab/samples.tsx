@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState } from "react";
-import { Beaker, Search, Plus, Filter } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Beaker, Search, Filter, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,94 +13,72 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { PageHeader } from "@/components/soil/PageHeader";
 import { StatusBadge } from "@/components/soil/StatusBadge";
 import { EmptyState } from "@/components/soil/States";
 import { toast } from "sonner";
-import { labSamples as initialSamples, farmersList, TestStatus } from "@/lib/mock-data";
+import { labApi, type ApiSample } from "@/lib/api";
 
 export const Route = createFileRoute("/lab/samples")({
   component: LabSamples,
 });
 
-interface SampleItem {
-  id: string;
-  sampleId: string;
-  farmer: string;
-  field: string;
-  collectionDate: string;
-  status: TestStatus;
+function displayStatus(status: string): string {
+  if (status === "completed") return "Completed";
+  if (status === "testing") return "Processing";
+  if (status === "received") return "Processing";
+  return "Pending";
 }
 
 function LabSamples() {
-  const [samples, setSamples] = useState<SampleItem[]>(initialSamples);
+  const [samples, setSamples] = useState<ApiSample[]>([]);
+  const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState("all");
-  const [isAddOpen, setIsAddOpen] = useState(false);
 
-  // Form states
-  const [formFarmer, setFormFarmer] = useState("");
-  const [formField, setFormField] = useState("");
-  const [formDate, setFormDate] = useState("");
+  useEffect(() => {
+    labApi
+      .samples()
+      .then(setSamples)
+      .catch((e) => toast.error(e.message))
+      .finally(() => setLoading(false));
+  }, []);
 
   const filteredSamples = samples.filter((s) => {
     const matchesSearch =
-      s.sampleId.toLowerCase().includes(search.toLowerCase()) ||
-      s.farmer.toLowerCase().includes(search.toLowerCase()) ||
-      s.field.toLowerCase().includes(search.toLowerCase());
+      s.sample_code.toLowerCase().includes(search.toLowerCase()) ||
+      s.farmer_name.toLowerCase().includes(search.toLowerCase()) ||
+      s.field_name.toLowerCase().includes(search.toLowerCase());
     const matchesStatus =
-      filterStatus === "all" || s.status.toLowerCase() === filterStatus.toLowerCase();
+      filterStatus === "all" || displayStatus(s.status).toLowerCase() === filterStatus;
     return matchesSearch && matchesStatus;
   });
 
-  const handleAddSample = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formFarmer || !formField || !formDate) {
-      toast.error("Please fill in all intake fields.");
-      return;
+  const handleUpdateStatus = async (sample: ApiSample, newStatus: string) => {
+    try {
+      const updated = await labApi.updateSampleStatus(sample.id, newStatus);
+      setSamples((prev) => prev.map((s) => (s.id === updated.id ? updated : s)));
+      toast.success(`Sample ${sample.sample_code} status updated.`);
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "Failed to update status.");
     }
-    const intakeId = `SS-2026-${Math.floor(1000 + Math.random() * 9000)}`;
-    const newSample: SampleItem = {
-      id: `ls-${Math.random().toString(36).substr(2, 4)}`,
-      sampleId: intakeId,
-      farmer: formFarmer,
-      field: formField,
-      collectionDate: formDate,
-      status: "Pending",
-    };
-    setSamples([newSample, ...samples]);
-    setIsAddOpen(false);
-    resetForm();
-    toast.success(`Soil sample ${intakeId} registered successfully.`);
   };
 
-  const resetForm = () => {
-    setFormFarmer("");
-    setFormField("");
-    setFormDate("");
-  };
+  if (loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Loader2 className="size-8 animate-spin text-primary" />
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Soil Samples Queue"
-        description="View all active intakes, search records, and register new sample batches."
-        actions={
-          <Button onClick={() => setIsAddOpen(true)} className="flex items-center gap-1">
-            <Plus className="size-4" /> Register Intake
-          </Button>
-        }
+        description="View all active intakes, search records, and update analysis statuses."
       />
 
-      {/* Filter and Search Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between bg-card border border-border p-4 rounded-xl shadow-xs">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
@@ -130,11 +108,10 @@ function LabSamples() {
         </div>
       </div>
 
-      {/* Samples Table */}
       {filteredSamples.length === 0 ? (
         <EmptyState
           title="No samples registered"
-          description="Adjust your filters or add a new intake batch to the queue."
+          description="Adjust your filters to see samples."
           icon={Beaker}
         />
       ) : (
@@ -149,98 +126,58 @@ function LabSamples() {
                     <TableHead>Field Plot</TableHead>
                     <TableHead>Collection Date</TableHead>
                     <TableHead>Analysis Status</TableHead>
-                    <TableHead className="w-[120px]"></TableHead>
+                    <TableHead className="w-[200px]"></TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredSamples.map((sample) => (
-                    <TableRow key={sample.id}>
-                      <TableCell className="font-semibold text-primary">
-                        {sample.sampleId}
-                      </TableCell>
-                      <TableCell>{sample.farmer}</TableCell>
-                      <TableCell>{sample.field}</TableCell>
-                      <TableCell>{sample.collectionDate}</TableCell>
-                      <TableCell>
-                        <StatusBadge>{sample.status}</StatusBadge>
-                      </TableCell>
-                      <TableCell className="text-right">
-                        {sample.status !== "Completed" ? (
-                          <Button variant="outline" size="sm" asChild className="h-8">
-                            <Link to="/lab/results" search={{ sampleId: sample.sampleId }}>
-                              Enter Results
-                            </Link>
-                          </Button>
-                        ) : (
-                          <span className="text-xs text-muted-foreground italic px-2">
-                            Published
-                          </span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
+                  {filteredSamples.map((sample) => {
+                    const isCompleted = sample.status === "completed";
+                    return (
+                      <TableRow key={sample.id}>
+                        <TableCell className="font-semibold text-primary">
+                          {sample.sample_code}
+                        </TableCell>
+                        <TableCell>{sample.farmer_name}</TableCell>
+                        <TableCell>{sample.field_name}</TableCell>
+                        <TableCell>{sample.collection_date}</TableCell>
+                        <TableCell>
+                          <StatusBadge>{displayStatus(sample.status)}</StatusBadge>
+                        </TableCell>
+                        <TableCell className="text-right flex gap-2 justify-end">
+                          {!isCompleted && (
+                            <>
+                              {sample.status === "collected" && (
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="h-8 text-xs"
+                                  onClick={() => handleUpdateStatus(sample, "testing")}
+                                >
+                                  Mark Testing
+                                </Button>
+                              )}
+                              <Button variant="outline" size="sm" asChild className="h-8">
+                                <Link to="/lab/results" search={{ sampleId: String(sample.id) }}>
+                                  Enter Results
+                                </Link>
+                              </Button>
+                            </>
+                          )}
+                          {isCompleted && (
+                            <span className="text-xs text-muted-foreground italic px-2">
+                              Published
+                            </span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
                 </TableBody>
               </Table>
             </div>
           </CardContent>
         </Card>
       )}
-
-      {/* Register Intake Dialog */}
-      <Dialog open={isAddOpen} onOpenChange={setIsAddOpen}>
-        <DialogContent className="sm:max-w-[400px]">
-          <form onSubmit={handleAddSample}>
-            <DialogHeader>
-              <DialogTitle>Register Soil Sample</DialogTitle>
-              <DialogDescription>
-                Input receipt metadata for physical sample containers.
-              </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-              <div className="space-y-1">
-                <Label htmlFor="farmer-select">Farmer Client</Label>
-                <select
-                  id="farmer-select"
-                  value={formFarmer}
-                  onChange={(e) => setFormFarmer(e.target.value)}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
-                >
-                  <option value="">Select a farmer...</option>
-                  {farmersList.map((f) => (
-                    <option key={f} value={f}>
-                      {f}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="field-input">Farmer Field / Plot Name</Label>
-                <Input
-                  id="field-input"
-                  value={formField}
-                  onChange={(e) => setFormField(e.target.value)}
-                  placeholder="e.g. Canal Zone"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="date-input">Collection Date</Label>
-                <Input
-                  id="date-input"
-                  type="date"
-                  value={formDate}
-                  onChange={(e) => setFormDate(e.target.value)}
-                />
-              </div>
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="ghost" onClick={() => setIsAddOpen(false)}>
-                Cancel
-              </Button>
-              <Button type="submit">Register Container</Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }

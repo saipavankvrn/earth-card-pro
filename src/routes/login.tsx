@@ -7,13 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Card,
   CardContent,
   CardDescription,
@@ -23,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { toast } from "sonner";
 import { useState } from "react";
+import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/login")({
   component: Login,
@@ -31,44 +25,37 @@ export const Route = createFileRoute("/login")({
 const loginSchema = z.object({
   email: z.string().email({ message: "Please enter a valid email address." }),
   password: z.string().min(6, { message: "Password must be at least 6 characters." }),
-  role: z.enum(["farmer", "lab", "admin"], {
-    required_error: "Please select a user role.",
-  }),
 });
 
 type LoginFormValues = z.infer<typeof loginSchema>;
 
 function Login() {
   const navigate = useNavigate();
+  const { login } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
 
   const {
     register,
     handleSubmit,
-    setValue,
     formState: { errors },
   } = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: "",
-      password: "",
-      role: "farmer",
-    },
+    defaultValues: { email: "", password: "" },
   });
 
-  const onSubmit = (data: LoginFormValues) => {
+  const onSubmit = async (data: LoginFormValues) => {
     setIsLoading(true);
-    setTimeout(() => {
+    try {
+      const user = await login(data.email, data.password);
+      toast.success(`Welcome back, ${user.full_name}!`);
+      if (user.role === "farmer") navigate({ to: "/farmer/dashboard" });
+      else if (user.role === "lab") navigate({ to: "/lab/dashboard" });
+      else if (user.role === "admin") navigate({ to: "/admin/dashboard" });
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Login failed. Please try again.");
+    } finally {
       setIsLoading(false);
-      toast.success(`Logged in as ${data.role}`);
-      if (data.role === "farmer") {
-        navigate({ to: "/farmer/dashboard" });
-      } else if (data.role === "lab") {
-        navigate({ to: "/lab/dashboard" });
-      } else if (data.role === "admin") {
-        navigate({ to: "/admin/dashboard" });
-      }
-    }, 1000);
+    }
   };
 
   return (
@@ -87,7 +74,7 @@ function Login() {
             </Link>
           </div>
           <CardTitle className="text-2xl font-bold">Sign In</CardTitle>
-          <CardDescription>Choose your role and sign in to access your workspace.</CardDescription>
+          <CardDescription>Enter your credentials to access your workspace.</CardDescription>
         </CardHeader>
         <form onSubmit={handleSubmit(onSubmit)}>
           <CardContent className="space-y-4">
@@ -98,87 +85,42 @@ function Login() {
                 type="email"
                 placeholder="ravi.kumar@example.com"
                 {...register("email")}
-                className={errors.email ? "border-destructive focus-visible:ring-destructive" : ""}
+                className={errors.email ? "border-destructive" : ""}
               />
               {errors.email && (
                 <p className="text-xs font-semibold text-destructive">{errors.email.message}</p>
               )}
             </div>
-
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password">Password</Label>
-                <a href="#" className="text-xs font-medium text-primary hover:underline">
-                  Forgot password?
-                </a>
-              </div>
+              <Label htmlFor="password">Password</Label>
               <Input
                 id="password"
                 type="password"
                 placeholder="••••••••"
                 {...register("password")}
-                className={
-                  errors.password ? "border-destructive focus-visible:ring-destructive" : ""
-                }
+                className={errors.password ? "border-destructive" : ""}
               />
               {errors.password && (
                 <p className="text-xs font-semibold text-destructive">{errors.password.message}</p>
               )}
             </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="role">Workspace Role</Label>
-              <Select
-                defaultValue="farmer"
-                onValueChange={(val: "farmer" | "lab" | "admin") =>
-                  setValue("role", val, { shouldValidate: true })
-                }
-              >
-                <SelectTrigger id="role">
-                  <SelectValue placeholder="Select a role" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="farmer">Farmer Workspace</SelectItem>
-                  <SelectItem value="lab">Laboratory Workspace</SelectItem>
-                  <SelectItem value="admin">Administrator Panel</SelectItem>
-                </SelectContent>
-              </Select>
-              {errors.role && (
-                <p className="text-xs font-semibold text-destructive">{errors.role.message}</p>
-              )}
-            </div>
-
-            <div className="flex items-center space-x-2 pt-1">
-              <input
-                type="checkbox"
-                id="remember"
-                className="size-4 rounded-sm border-input text-primary focus:ring-primary"
-              />
-              <Label
-                htmlFor="remember"
-                className="text-sm font-normal text-muted-foreground select-none cursor-pointer"
-              >
-                Remember my workspace selection
-              </Label>
-            </div>
+            <p className="text-xs text-muted-foreground border border-border/50 rounded-lg px-3 py-2 bg-accent/30">
+              <strong>Demo credentials:</strong> ravi.kumar@example.com / password123 (Farmer) ·
+              meena.sharma@lab.example.com / password123 (Lab) ·
+              admin@soilsmart.example.com / password123 (Admin)
+            </p>
           </CardContent>
-          <CardFooter className="flex flex-col gap-4">
+          <CardFooter className="flex flex-col gap-3">
             <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <Loader2 className="mr-2 size-4 animate-spin" />
-                  Accessing Workspace...
-                </>
-              ) : (
-                "Sign In"
-              )}
+              {isLoading && <Loader2 className="mr-2 size-4 animate-spin" />}
+              Sign In
             </Button>
-            <div className="text-center text-sm text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Don't have an account?{" "}
-              <Link to="/register" className="font-semibold text-primary hover:underline">
+              <Link to="/register" className="font-medium text-primary hover:underline">
                 Register here
               </Link>
-            </div>
+            </p>
           </CardFooter>
         </form>
       </Card>
