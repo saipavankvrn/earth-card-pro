@@ -217,4 +217,4 @@ The backend provides JWT-secured RESTful endpoints (`/api/*`):
 - 🌐 Multilingual Support (Telugu, Hindi, English).
 
 **Author:**
-Designed and developed by **Kopparthi Venkata Naga Sai Yaswanth (saipavankvrn)**.
+Designed and developed by **Kopparthi Venkata Naga Sai Pavan (saipavankvrn)**.
